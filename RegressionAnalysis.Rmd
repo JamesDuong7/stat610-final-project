@@ -1,0 +1,13 @@
+---
+title: "Final_Project_Code"
+author: "Angelina Jordan"
+date: "2026-11-29"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+
