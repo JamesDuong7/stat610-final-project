@@ -8,6 +8,74 @@ output: html_document
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 ```
+#Project Overview
+
+##Outcomes of interest and predictors of interest:
+Outcome of interest: The outcome of interest is the median pH value of unfiltered water, measured in standard pH units. The objective is to predict the following day's pH value using historical physical and chemical water measurements. 
+Some predictors: Water temp, Historical pH levels, dissolved oxygen
+
+##Number of observations and number of variables:
+Observations (n): 705 *37 (readme mentions data was assessed at 37 different water treatment stations)
+Variables (p): 12
+
+##Two research questions:
+How accurately can the 12 water quality predictors predict the pH value at a given location and on a given date?
+Which physical and chemical properties are significant predictors of next-day median pH after controlling for the other predictors?
 
 
+
+## Importing Data File
+```{r}
+library(R.matlab)
+
+data <- readMat("/Users/angelinajordan/stat610-final-project/water_dataset.mat")
+
+head(data)
+```
+
+
+##Data description:
+Order: Variable  |	Name |	Type |	Size |	Description
+
+features |	array of strings | 1*11 |	a list of water indices to measure
+
+location_ids |	array of integer | 37*1 |	IDs of the water stations
+
+X_te	|	array of matrices  |	1*282	|	test set input data: water indices for 282 contiguous dates until 2018-01-01
+each element is a 37*11 matrix: 37 spatial locations by 11 features
+
+X_tr  |	array of matrices |	1*423 |	training set input data: water indices for 423 contiguous dates from 2016-01-28
+each element is a 37*11 matrix: 37 spatial locations by 11 features
+
+Y_te |	array of matrices |	37*282 | test set output data: water quality for 37 locations in 282 contiguous dates until 2018-01-01
+
+Y_tr |	array of matrices |	37*423 | training set output data: water quality for 37 locations in 423 contiguous dates from 2016-01-28
+
+location_group |	array of cells | 1*3 |	the groups of water stations, each group forms a connected spatial network (i.e., water system)
+
+
+```{r}
+
+#Check pairwise correlation among numeric variables:
+pairs(subset(data, select = -c(x_tr, x_te, y_tr, y_te)), upper.panel = panel.smooth,
+      lower.panel = NULL, cex = .5)
+
+
+
+
+
+```
+
+
+
+
+```{r}
+#one predictor
+#x_te is the historical of water measurements
+pred<-data$X.te
+lm(y~pred)
+summay(lm)
+
+
+```
 
