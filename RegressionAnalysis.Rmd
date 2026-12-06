@@ -8,30 +8,25 @@ output: html_document
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 ```
-#Project Overview
+#Introduction
 
-##Outcomes of interest and predictors of interest:
+#Questions of Interest
+
+## Project Overview
+
+### Outcomes of interest and predictors of interest:
 Outcome of interest: The outcome of interest is the median pH value of unfiltered water, measured in standard pH units. The objective is to predict the following day's pH value using historical physical and chemical water measurements. 
 Some predictors: Water temp, Historical pH levels, dissolved oxygen
 
-##Number of observations and number of variables:
+### Number of observations and number of variables:
 Observations (n): 705 *37 (readme mentions data was assessed at 37 different water treatment stations)
 Variables (p): 12
 
-##Two research questions:
+### Two research questions:
 How accurately can the 12 water quality predictors predict the pH value at a given location and on a given date?
 Which physical and chemical properties are significant predictors of next-day median pH after controlling for the other predictors?
 
 
-
-## Importing Data File
-```{r}
-library(R.matlab)
-
-data <- readMat("/Users/angelinajordan/stat610-final-project/water_dataset.mat")
-
-head(data)
-```
 
 
 ##Data description:
@@ -54,17 +49,70 @@ Y_tr |	array of matrices |	37*423 | training set output data: water quality for 
 location_group |	array of cells | 1*3 |	the groups of water stations, each group forms a connected spatial network (i.e., water system)
 
 
+## Importing Data File
 ```{r}
+library(R.matlab)
 
-#Check pairwise correlation among numeric variables:
-pairs(subset(data, select = -c(x_tr, x_te, y_tr, y_te)), upper.panel = panel.smooth,
-      lower.panel = NULL, cex = .5)
+#importing test data
+data_train <- read.csv("water_test.csv")
+#importing training data
+data_test <- read.csv("water_train.csv")
+```
 
 
-
+#EDA
+```{r}
+#showing the head of each dataset
+head(data_train)
+head(data_test)
 
 
 ```
+
+
+```{r}
+data_test
+data_train
+
+pairs(data_train, upper.panel = panel.smooth, lower.panel = NULL, cex = .5)
+
+```
+
+#Description here
+
+
+```{r}
+pairs(data_test, upper.panel = panel.smooth, lower.panel = NULL, cex = .5)
+
+```
+#Description here
+
+
+```{r}
+mod0 = lm( data_train$ph_response ~ 1, data = data_train)
+mod.all = lm( data_train$ph_response ~., data = data_train)
+step(mod0, scope = list(lower = mod0, upper = mod.all))
+
+```
+#Description here
+
+
+```{r}
+mod0 = lm( data_test$ph_response ~ 1, data = data_test)
+mod.all = lm( data_test$ph_response ~., data = data_test)
+step(mod0, scope = list(lower = mod0, upper = mod.all))
+
+```
+#Description here
+
+```{r}
+mod.AIC = lm( data_test$ph_response ~ data_test$oxygen_min + data_test$oxygen_max + data_test$conductance_mean + data_test$conductance_min + data_test$conductance_max + data_test$ph_min + data_test$ph_max + data_test$, data = data_test)
+summary(mod.AIC)
+
+```
+
+
+#GOAL: See how accurately can the 12 water quality predictors predict the pH value at a given location and on a given date?
 
 
 
