@@ -1,0 +1,105 @@
+---
+output:
+  pdf_document:
+    latex_engine: xelatex
+    number_sections: true
+fontsize: 12pt
+mainfont: Times New Roman
+geometry: margin=1in
+papersize: letter
+colorlinks: false
+header-includes:
+  - \usepackage{setspace}
+  - \usepackage{booktabs}
+  - \setlength{\parindent}{0pt}
+  - \setlength{\parskip}{6pt}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = FALSE, 
+  message = FALSE, 
+  warning = FALSE,
+                      
+  fig.align = 'center', 
+  fig.width = 6, 
+  fig.height = 3.5
+  )
+```
+
+\begin{titlepage}
+\centering
+\vspace*{1in}
+San Diego State University\\
+Department of Mathematics and Statistics
+
+\vfill
+{\LARGE\bfseries Predicting Water Quality Using Multiple Linear Regression\par}
+\vspace{0.3in}
+{\large An Analysis of Next-Day Median pH in Georgia Water Systems\par}
+\vfill
+Angelina Jordan\\
+Erik Brenes\\
+James Duong\\[12pt]
+STAT 610 -- Linear Regression Models\\
+Dr. Xiyue Liao\\[12pt]
+December 18, 2026
+\vfill
+\end{titlepage}
+\setcounter{page}{1}
+
+# Introduction
+
+Water quality monitoring is important for assessing environmental conditions and identifying changes in aquatic ecosystems. This project investigates the relationship between physical and chemical water properties and next-day median pH using historical water quality measurements collected from 37 monitoring stations in Georgia. The dataset consists of 26,085 station-day observations spanning 705 days, with 15,651 observations designated for training and 10,434 designated for testing. The explanatory variables include 11 measurements representing various summaries of pH, water temperature, dissolved oxygen, and specific conductance. Additionally, the dataset contains station identifiers and three geographic location groups, allowing for the consideration of spatial differences among monitoring stations. The objectives of this project are to evaluate the predictive accuracy of multiple linear regression for next-day median pH and to identify which water quality measurements are associated with the response after controlling for other explanatory variables.
+
+# Questions of Interest
+
+1. How accurately can next-day median pH at a water monitoring station be predicted using historical physical and chemical water measurements?
+2. Which physical and chemical water properties are associated with next-day median pH after controlling for the other predictors in the regression model?
+
+# Regression Method
+
+<!-- Describe the method for each question in your own words. For prediction:
+training-only model fitting and selection, diagnostics, held-out RMSE/MAE/R-squared.
+For inference: coefficient estimates, uncertainty, multicollinearity and repeated
+station measurements. Explain how location groups are handled. -->
+
+```{r import-data, include=FALSE}
+train <- read.csv('water_train.csv', colClasses = c(station_id = 'character'))
+test <- read.csv('water_test.csv', colClasses = c(station_id = 'character'))
+
+# Convert to factors
+train$station_id <- factor(train$station_id)
+train$water_system <- factor(train$water_system)
+test$station_id <- factor(test$station_id, levels = levels(train$station_id))
+test$water_system <- factor(test$water_system, levels = levels(train$water_system))
+```
+
+# Regression Analysis, Results and Interpretation
+
+## Exploratory Data Analysis
+
+<!-- Add analysis here. -->
+
+## Question 1: Predictive Accuracy
+
+<!-- Model fitting, selection, diagnostics and held-out performance. -->
+
+## Question 2: Predictor Associations
+
+<!-- Coefficients, uncertainty, diagnostics and interpretation. -->
+
+# Conclusion
+
+<!-- One to two paragraphs after analysis. -->
+
+\clearpage
+# Appendix
+
+## R Code
+
+```{r appendix-code, ref.label=c('setup','import-data'), echo=TRUE, eval=FALSE}
+```
+
+<!-- Add labels of all future analysis chunks to ref.label above so the code
+is printed here without executing it again. -->
