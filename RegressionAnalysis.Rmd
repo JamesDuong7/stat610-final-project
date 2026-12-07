@@ -51,12 +51,13 @@ location_group |	array of cells | 1*3 |	the groups of water stations, each group
 
 ## Importing Data File
 ```{r}
-library(R.matlab)
-
 #importing test data
-data_train <- read.csv("water_test.csv")
+# data_test <- read.csv("water_test.csv")
 #importing training data
-data_test <- read.csv("water_train.csv")
+data_train <- read.csv("water_train.csv", colClasses = c(station_id = "character"))
+data_train$station_id <- factor(data_train$station_id)
+data_train$water_system <- factor(data_train$water_system)
+stopifnot(is.numeric(data_train$day), setequal(data_train$day, 1:423))
 ```
 
 
@@ -64,40 +65,59 @@ data_test <- read.csv("water_train.csv")
 ```{r}
 #showing the head of each dataset
 head(data_train)
-head(data_test)
+# head(data_test)
 
 
 ```
 
 
 ```{r}
-data_test
-data_train
-
-pairs(data_train, upper.panel = panel.smooth, lower.panel = NULL, cex = .5)
+pairs(data_train[, !names(data_train) %in% c("station_id", "water_system", "day")],
+      upper.panel = panel.smooth, lower.panel = NULL, cex = .5)
 
 ```
 
 #Description here
 
 
-```{r}
+```{r, eval=FALSE, include=FALSE}
 pairs(data_test, upper.panel = panel.smooth, lower.panel = NULL, cex = .5)
 
 ```
 #Description here
 
 
-```{r}
-mod0 = lm( data_train$ph_response ~ 1, data = data_train)
-mod.all = lm( data_train$ph_response ~., data = data_train)
-step(mod0, scope = list(lower = mod0, upper = mod.all))
+```{r first-linear-model, fig.width=8, fig.height=7}
+first_model <- lm(
+  ph_response ~ ph_min + ph_max +
+    temp_min + temp_mean + temp_max +
+    oxygen_min + oxygen_mean + oxygen_max +
+    conductance_min + conductance_mean + conductance_max,
+  data = data_train, na.action = na.fail
+)
+summary(first_model)
 
+old_par <- par(mfrow = c(2, 2))
+plot(first_model, which = c(1, 2, 3, 5), id.n = 0, pch = ".")
+par(old_par)
+
+# Check whether residuals carry over between consecutive days at a station.
+residual_data <- data.frame(station_id = data_train$station_id,
+                            day = data_train$day,
+                            residual = residuals(first_model))
+by_station <- split(residual_data, residual_data$station_id)
+lag_one <- vapply(by_station, function(station) {
+  station <- station[order(station$day), ]
+  consecutive <- diff(station$day) == 1
+  cor(head(station$residual, -1)[consecutive],
+      tail(station$residual, -1)[consecutive])
+}, numeric(1))
+summary(lag_one)
 ```
 #Description here
 
 
-```{r}
+```{r, eval=FALSE, include=FALSE}
 mod0 = lm( data_test$ph_response ~ 1, data = data_test)
 mod.all = lm( data_test$ph_response ~., data = data_test)
 step(mod0, scope = list(lower = mod0, upper = mod.all))
@@ -105,7 +125,7 @@ step(mod0, scope = list(lower = mod0, upper = mod.all))
 ```
 #Description here
 
-```{r}
+```{r, eval=FALSE, include=FALSE}
 mod.AIC = lm( data_test$ph_response ~ data_test$oxygen_min + data_test$oxygen_max + data_test$conductance_mean + data_test$conductance_min + data_test$conductance_max + data_test$ph_min + data_test$ph_max + data_test$, data = data_test)
 summary(mod.AIC)
 
@@ -117,7 +137,7 @@ summary(mod.AIC)
 
 
 
-```{r}
+```{r, eval=FALSE, include=FALSE}
 #one predictor
 #x_te is the historical of water measurements
 pred<-data$X.te
