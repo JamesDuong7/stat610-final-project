@@ -55,6 +55,7 @@ location_group |	array of cells | 1*3 |	the groups of water stations, each group
 # data_test <- read.csv("water_test.csv")
 #importing training data
 data_train <- read.csv("water_train.csv", colClasses = c(station_id = "character"))
+
 data_train$station_id <- factor(data_train$station_id)
 data_train$water_system <- factor(data_train$water_system)
 stopifnot(is.numeric(data_train$day), setequal(data_train$day, 1:423))
@@ -118,15 +119,15 @@ summary(lag_one)
 
 
 ```{r, eval=FALSE, include=FALSE}
-mod0 = lm( data_test$ph_response ~ 1, data = data_test)
-mod.all = lm( data_test$ph_response ~., data = data_test)
+mod0 = lm( test$ph_response ~ 1, data = test)
+mod.all = lm( test$ph_response ~., data = test)
 step(mod0, scope = list(lower = mod0, upper = mod.all))
 
 ```
 #Description here
 
 ```{r, eval=FALSE, include=FALSE}
-mod.AIC = lm( data_test$ph_response ~ data_test$oxygen_min + data_test$oxygen_max + data_test$conductance_mean + data_test$conductance_min + data_test$conductance_max + data_test$ph_min + data_test$ph_max + data_test$, data = data_test)
+mod.AIC = lm( test$ph_response ~ test$oxygen_min + test$oxygen_max + test$conductance_mean + test$conductance_min + test$conductance_max + data_test$ph_min + test$ph_max + test$, data = test)
 summary(mod.AIC)
 
 ```

@@ -1,0 +1,75 @@
+---
+title: "Diagnostics of Models"
+author: "Angelina Jordan"
+date: "2026-12-09"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+#Reading the files and checking data (from precious code)
+```{r}
+```{r data-preparation}
+train <- read_csv("water_train.csv", col_types = cols(station_id = col_character()))
+test <- read_csv("water_test.csv", col_types = cols(station_id = col_character()))
+
+train$station_id <- factor(train$station_id)
+train$water_system <- factor(train$water_system)
+test$station_id <- factor(test$station_id, levels = levels(train$station_id))
+test$water_system <- factor(test$water_system, levels = levels(train$water_system))
+
+dim(train)
+dim(test)
+colSums(is.na(train))
+sum(duplicated(train[, c("station_id", "day")]))
+
+train_numeric <- train |> select(ph_response, ph_min, ph_max, temp_min, temp_mean, temp_max, oxygen_min, oxygen_mean, oxygen_max, conductance_min, conductance_mean, conductance_max)
+```
+
+
+#Defining Models
+```{r}
+model_full <- lm(ph_response ~ oxygen_max + ph_max + conductance_max + temp_mean, data = train)
+y<- train$ph_response
+#residuals vs. fit
+yhat = fitted(model_full)
+#y to represent the compare residuals to volume
+e = y - yhat
+plot(yhat, e, xlab = 'Fitted Values', ylab = 'Residual', main = 'Residual vs Fit')
+abline(h = 0, lty = 2,col = "blue")
+
+
+```
+
+this is non-linear meaning the residuals show non-normality. the normality assumption is not here.
+
+
+```{r}
+
+qqnorm(e)
+qqline(e)
+#size for shapiro test issue
+#shapiro.test(e)
+```
+
+
+
+```{r}
+library(car)
+bc <- boxCox(model_full,lambda = seq(-2, 2, length = 1000))
+lambda_hat <- bc$x[which.max(bc$y)]
+lambda_hat
+```
+
+Highest point on the graph is -2.which would lead to a 1/y^2 trasnfromation
+
+
+
+
+
+
+
+
