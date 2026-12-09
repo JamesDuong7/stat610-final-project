@@ -1,0 +1,151 @@
+---
+title: "Final_Project_Code"
+author: "Erik Brenes"
+date: "2026-11-29"
+output:
+  pdf_document: default
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+library(tidyverse)
+```
+
+# Project Overview
+
+The objective is to predict scaled next-day median pH using historical water quality measurements from 37 monitoring stations in Georgia. There are 26,085 station-day observations (15,651 training and 10,434 testing) and 11 continuous water quality predictors. A smaller subset of predictors will be considered for regression analysis.
+
+## Questions of Interest
+
+1. How accurately can next-day median pH be predicted using historical physical and chemical water measurements?
+2. Which physical and chemical water properties are associated with next-day median pH after controlling for the other predictors in the regression model?
+
+# Exploratory Data Analysis
+
+## Data preparation and checks
+
+```{r data-preparation}
+train <- read_csv("water_train.csv", col_types = cols(station_id = col_character()))
+test <- read_csv("water_test.csv", col_types = cols(station_id = col_character()))
+
+train$station_id <- factor(train$station_id)
+train$water_system <- factor(train$water_system)
+test$station_id <- factor(test$station_id, levels = levels(train$station_id))
+test$water_system <- factor(test$water_system, levels = levels(train$water_system))
+
+dim(train)
+dim(test)
+colSums(is.na(train))
+sum(duplicated(train[, c("station_id", "day")]))
+
+train_numeric <- train |> select(ph_response, ph_min, ph_max, temp_min, temp_mean, temp_max, oxygen_min, oxygen_mean, oxygen_max, conductance_min, conductance_mean, conductance_max)
+```
+
+## Descriptive statistics
+
+```{r descriptive-statistics}
+summary_table <- data.frame(
+  Variable = names(train_numeric),
+  Mean = sapply(train_numeric, mean, na.rm = TRUE),
+  SD = sapply(train_numeric, sd, na.rm = TRUE),
+  Minimum = sapply(train_numeric, min, na.rm = TRUE),
+  Median = sapply(train_numeric, median, na.rm = TRUE),
+  Maximum = sapply(train_numeric, max, na.rm = TRUE)
+)
+rownames(summary_table) <- NULL
+knitr::kable(summary_table, digits = 4, caption = "Descriptive Statistics of Training Data")
+```
+
+## Response distribution
+
+```{r response-distribution, fig.width=6, fig.height=3.5}
+ggplot(train, aes(x = ph_response)) + geom_histogram(bins = 30, fill = "steelblue", color = "white") + labs(x = "Scaled Next-Day Median pH", y = "Frequency") + theme_bw()
+```
+
+## Correlation analysis
+
+```{r correlations}
+cor_matrix <- cor(train_numeric, use = "pairwise.complete.obs")
+round(cor_matrix, 3)
+
+response_cor <- cor_matrix["ph_response", ]
+response_cor <- response_cor[names(response_cor) != "ph_response"]
+response_cor <- response_cor[order(abs(response_cor), decreasing = TRUE)]
+round(response_cor, 3)
+```
+
+## Scatterplot matrix
+
+```{r scatterplot-matrix, fig.width=7, fig.height=7}
+candidate_vars <- c("ph_response", "oxygen_max", "ph_max", "conductance_max", "temp_mean")
+pairs(train_numeric[, candidate_vars],
+      upper.panel = panel.smooth, lower.panel = NULL,
+      cex = 0.25, pch = 16)
+```
+
+```{r}
+model_full <- lm(ph_response ~ oxygen_max + ph_max + conductance_max + temp_mean, data = train)
+
+summary(model_full)
+```
+
+```{r}
+old_par <- par(mfrow = c(2, 2))
+
+plot(model_full, which = c(1, 2, 3, 5), pch = ".", id.n = 0)
+
+par(old_par)
+```
+
+```{r}
+train$res <- residuals(model_full)
+
+station1 <- subset(train, station_id == levels(station_id)[1])
+
+plot(station1$day, station1$res, xlab = "Day", ylab = "Residuals", main = "Residuals vs. Order")
+
+abline(h = 0, lty = 2)
+```
+
+```{r}
+model_reduced_A <- lm(ph_response ~ oxygen_max + ph_max, data = train
+)
+
+model_reduced_B <- lm(ph_response ~ oxygen_max + conductance_max + temp_mean, data = train
+)
+
+summary(model_reduced_A)
+summary(model_reduced_B)
+```
+
+```{r}
+anova(model_reduced_A, model_full)
+
+anova(model_reduced_B, model_full)
+```
+
+```{r}
+model_comparison <- data.frame(Model = c("Full", "Reduced A", "Reduced B"), R_squared = c(summary(model_full)$r.squared, summary(model_reduced_A)$r.squared, summary(model_reduced_B)$r.squared), Adjusted_R_squared = c(summary(model_full)$adj.r.squared, summary(model_reduced_A)$adj.r.squared, summary(model_reduced_B)$adj.r.squared), MSE = c(sigma(model_full)^2, sigma(model_reduced_A)^2, sigma(model_reduced_B)^2), AIC = c(AIC(model_full), AIC(model_reduced_A), AIC(model_reduced_B)), BIC = c(BIC(model_full), BIC(model_reduced_A), BIC(model_reduced_B)))
+
+knitr::kable(
+  model_comparison,
+  digits = 6,
+  caption = "Comparison of Candidate Regression Models"
+)
+```
+
+```{r}
+#summary(model_final)
+```
+
+```{r}
+#confint(model_final, level = 0.95)
+
+#coefficient_table <- cbind(summary(model_final)$coefficients, confint(model_final, level = 0.95))
+
+#knitr::kable(
+  #coefficient_table,
+  #digits = 5,
+  #caption = "Regression Coefficient Estimates and Confidence Intervals")
+```
