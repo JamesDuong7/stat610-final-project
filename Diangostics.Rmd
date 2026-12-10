@@ -52,8 +52,16 @@ this is non-linear meaning the residuals show non-normality. the normality assum
 qqnorm(e)
 qqline(e)
 #size for shapiro test issue
-#shapiro.test(e)
+set.seed(123)
+
+resid_sample <- sample(e,
+  size = min(5000, length(e))
+)
+
+shapiro.test(resid_sample)
+
 ```
+the p-value < 2.2x10^-16, which means it is less that alpha = 0.05 (p-value < 0.05). We must reject the null, therefore the residuals are not normally distributed.
 
 
 
@@ -70,7 +78,7 @@ Highest point on the graph is -4.572864. Which would lead to a inverse transform
 # applying transformation
 ```{r}
 
-train$y_transformed <- 1/train$ph_response^4.572864
+train$y_transformed <- train$ph_response^-4.572864
 new_full_m<-lm(train$y_transformed ~ oxygen_max + ph_max + conductance_max + temp_mean, data = train)
 ```
 
@@ -89,8 +97,15 @@ abline(h = 0, lty = 2,col = "blue")
 qqnorm(e1)
 qqline(e1)
 #size for shapiro test issue
-#shapiro.test(e)
 
+set.seed(123)
+
+resid_sample_trans <- sample(
+  e1,
+  size = min(5000, length(e1))
+)
+
+shapiro.test(resid_sample_trans)
 
 
 ```
