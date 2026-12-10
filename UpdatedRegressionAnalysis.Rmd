@@ -8,8 +8,8 @@ output:
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
-library(tidyverse)
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = TRUE)
+library(car)
 ```
 
 # Project Overview
@@ -25,9 +25,9 @@ The objective is to predict scaled next-day median pH using historical water qua
 
 ## Data preparation and checks
 
-```{r data-preparation}
-train <- read_csv("water_train.csv", col_types = cols(station_id = col_character()))
-test <- read_csv("water_test.csv", col_types = cols(station_id = col_character()))
+```{r data-preparation, include=FALSE}
+train <- read.csv("water_train.csv", colClasses = c(station_id = "character"))
+test <- read.csv("water_test.csv", colClasses = c(station_id = "character"))
 
 train$station_id <- factor(train$station_id)
 train$water_system <- factor(train$water_system)
@@ -36,61 +36,61 @@ test$water_system <- factor(test$water_system, levels = levels(train$water_syste
 
 dim(train)
 dim(test)
-colSums(is.na(train))
-sum(duplicated(train[, c("station_id", "day")]))
 
-train_numeric <- train |> select(ph_response, ph_min, ph_max, temp_min, temp_mean, temp_max, oxygen_min, oxygen_mean, oxygen_max, conductance_min, conductance_mean, conductance_max)
+sum(is.na(train))
+sum(is.na(test))
+
+sum(duplicated(train[, c("station_id", "day")]))
+sum(duplicated(test[, c("station_id", "day")]))
+
+train_numeric <- subset(train, select = -c(station_id, water_system, day))
 ```
 
 ## Descriptive statistics
 
 ```{r descriptive-statistics}
-summary_table <- data.frame(
-  Variable = names(train_numeric),
-  Mean = sapply(train_numeric, mean, na.rm = TRUE),
-  SD = sapply(train_numeric, sd, na.rm = TRUE),
-  Minimum = sapply(train_numeric, min, na.rm = TRUE),
-  Median = sapply(train_numeric, median, na.rm = TRUE),
-  Maximum = sapply(train_numeric, max, na.rm = TRUE)
-)
-rownames(summary_table) <- NULL
-knitr::kable(summary_table, digits = 4, caption = "Descriptive Statistics of Training Data")
+summary(train_numeric)
 ```
 
 ## Response distribution
 
 ```{r response-distribution, fig.width=6, fig.height=3.5}
-ggplot(train, aes(x = ph_response)) + geom_histogram(bins = 30, fill = "steelblue", color = "white") + labs(x = "Scaled Next-Day Median pH", y = "Frequency") + theme_bw()
+hist(train$ph_response, breaks = 30, xlab = "Scaled Next-Day Median pH", main = "Response Distribution")
 ```
 
 ## Correlation analysis
 
 ```{r correlations}
 cor_matrix <- cor(train_numeric, use = "pairwise.complete.obs")
-round(cor_matrix, 3)
 
 response_cor <- cor_matrix["ph_response", ]
 response_cor <- response_cor[names(response_cor) != "ph_response"]
 response_cor <- response_cor[order(abs(response_cor), decreasing = TRUE)]
-round(response_cor, 3)
+knitr::kable(data.frame(Predictor = names(response_cor),
+                        Correlation = as.numeric(response_cor)),
+             digits = 3)
 ```
 
 ## Scatterplot matrix
 
 ```{r scatterplot-matrix, fig.width=7, fig.height=7}
 candidate_vars <- c("ph_response", "oxygen_max", "ph_max", "conductance_max", "temp_mean")
-pairs(train_numeric[, candidate_vars],
-      upper.panel = panel.smooth, lower.panel = NULL,
-      cex = 0.25, pch = 16)
+pairs(train_numeric[, candidate_vars], upper.panel = panel.smooth, lower.panel = NULL, cex = 0.25, pch = 16)
 ```
 
-```{r}
+# Regression Analysis
+
+## Initial regression model
+
+```{r initial-model}
 model_full <- lm(ph_response ~ oxygen_max + ph_max + conductance_max + temp_mean, data = train)
 
 summary(model_full)
 ```
 
-```{r}
+## Initial residual diagnostics
+
+```{r initial-diagnostics, fig.width=7, fig.height=6}
 old_par <- par(mfrow = c(2, 2))
 
 plot(model_full, which = c(1, 2, 3, 5), pch = ".", id.n = 0)
@@ -98,54 +98,141 @@ plot(model_full, which = c(1, 2, 3, 5), pch = ".", id.n = 0)
 par(old_par)
 ```
 
-```{r}
-train$res <- residuals(model_full)
+## Variable selection and model comparison
 
-station1 <- subset(train, station_id == levels(station_id)[1])
-
-plot(station1$day, station1$res, xlab = "Day", ylab = "Residuals", main = "Residuals vs. Order")
-
-abline(h = 0, lty = 2)
-```
-
-```{r}
-model_reduced_A <- lm(ph_response ~ oxygen_max + ph_max, data = train
-)
-
-model_reduced_B <- lm(ph_response ~ oxygen_max + conductance_max + temp_mean, data = train
-)
-
-summary(model_reduced_A)
-summary(model_reduced_B)
-```
-
-```{r}
+```{r reduced-model}
+model_reduced_A <- lm(ph_response ~ oxygen_max + ph_max, data = train)
 anova(model_reduced_A, model_full)
 
-anova(model_reduced_B, model_full)
+model_comparison <- data.frame(Model = c("Reduced", "Full"), Adjusted_R_squared = c(summary(model_reduced_A)$adj.r.squared, summary(model_full)$adj.r.squared), AIC = c(AIC(model_reduced_A), AIC(model_full)), BIC = c(BIC(model_reduced_A), BIC(model_full))
+)
+knitr::kable(model_comparison, digits = 4,
+             caption = "Original Response Model Comparison")
 ```
 
-```{r}
-model_comparison <- data.frame(Model = c("Full", "Reduced A", "Reduced B"), R_squared = c(summary(model_full)$r.squared, summary(model_reduced_A)$r.squared, summary(model_reduced_B)$r.squared), Adjusted_R_squared = c(summary(model_full)$adj.r.squared, summary(model_reduced_A)$adj.r.squared, summary(model_reduced_B)$adj.r.squared), MSE = c(sigma(model_full)^2, sigma(model_reduced_A)^2, sigma(model_reduced_B)^2), AIC = c(AIC(model_full), AIC(model_reduced_A), AIC(model_reduced_B)), BIC = c(BIC(model_full), BIC(model_reduced_A), BIC(model_reduced_B)))
+## Box-Cox transformation
+
+```{r box-cox, fig.width=7, fig.height=4}
+# check if positive
+min(train$ph_response)
+
+# The earlier broad search located the maximum between -5 and -4.
+bc <- boxCox(model_full, lambda = seq(-5, -4, length = 1000))
+lambda_hat <- bc$x[which.max(bc$y)]
+lambda_hat
+# The profile plot supports the power -4.5.
+```
+
+## Transformed regression model
+
+```{r transformed-model}
+lambda_used <- -4.5
+
+train$ph_transformed <- train$ph_response^lambda_used
+
+model_transformed <- lm(ph_transformed ~ oxygen_max + ph_max + conductance_max + temp_mean,data = train)
+```
+
+## Transformed residual diagnostics
+
+```{r transformed-diagnostics, fig.width=7, fig.height=6}
+old_par <- par(mfrow = c(2, 2))
+plot(model_transformed, which = c(1, 2, 3, 5), pch = ".", id.n = 0)
+par(old_par)
+```
+
+## Model refinement
+
+```{r refined-models}
+# Add station indicators, then a quadratic oxygen term.
+model_station <- lm(ph_transformed ~ oxygen_max + ph_max + conductance_max + temp_mean + station_id, data = train)
+model_combined <- lm(ph_transformed ~ oxygen_max + I(oxygen_max^2) + ph_max + conductance_max + temp_mean + station_id, data = train)
+
+# Nested comparisons on the same transformed response.
+anova(model_transformed, model_station)
+anova(model_station, model_combined)
+
+refined_comparison <- data.frame(Model = c("Transformed", "Station", "Combined"), Adjusted_R_squared = c(summary(model_transformed)$adj.r.squared, summary(model_station)$adj.r.squared, summary(model_combined)$adj.r.squared), AIC = c(AIC(model_transformed), AIC(model_station), AIC(model_combined)), BIC = c(BIC(model_transformed), BIC(model_station), BIC(model_combined)))
+
+knitr::kable(refined_comparison, digits = 4,
+             caption = "Transformed Response Model Comparison")
+```
+
+## Final model diagnostics
+
+```{r final-diagnostics, fig.width=7, fig.height=5}
+model_final <- model_combined
+old_par <- par(mfrow = c(2, 2))
+plot(model_final, which = c(1, 2, 3, 5), pch = ".", id.n = 0)
+par(old_par)
+```
+
+```{r residual-order, fig.width=7, fig.height=4}
+train$res <- residuals(model_full)
+train$res_final <- residuals(model_final)
+station1 <- subset(train, station_id == levels(station_id)[1])
+station1 <- station1[order(station1$day), ]
+
+old_par <- par(mfrow = c(2, 1), mar = c(4, 4, 2, 1))
+plot(station1$day, station1$res, xlab = "Day", ylab = "Residuals", main = "Original model: first station", pch = 16, cex = 0.5)
+
+abline(h = 0, lty = 2)
+
+plot(station1$day, station1$res_final, xlab = "Day", ylab = "Residuals", main = "Final model: first station", pch = 16, cex = 0.5)
+
+abline(h = 0, lty = 2)
+par(old_par)
+```
+
+
+
+## Question 1: Final model and predictive accuracy
+
+```{r final-model}
+
+predictions <- predict(model_final, newdata = test)
+
+summary(predictions)
+sum(!is.finite(predictions))
+
+predictions <- predictions^(1 / lambda_used)
+
+# Calculate prediction errors
+errors <- test$ph_response - predictions
+
+RMSE <- sqrt(mean(errors^2))
+MAE <- mean(abs(errors))
+
+R_squared_test <- 1 - sum(errors^2) / sum((test$ph_response - mean(test$ph_response))^2)
 
 knitr::kable(
-  model_comparison,
+  data.frame(RMSE, MAE, R_squared_test),
   digits = 6,
-  caption = "Comparison of Candidate Regression Models"
+  caption = "Test Set Predictive Performance"
 )
 ```
 
-```{r}
-#summary(model_final)
+```{r prediction-plot, fig.width=6, fig.height=4}
+plot(test$ph_response, predictions,
+     xlab = "Observed Scaled pH",
+     ylab = "Predicted Scaled pH",
+     main = "Observed vs. Predicted Values",
+     pch = ".")
+
+abline(a = 0, b = 1, col = "red", lwd = 2)
 ```
 
-```{r}
-#confint(model_final, level = 0.95)
+## Question 2: Predictor associations
 
-#coefficient_table <- cbind(summary(model_final)$coefficients, confint(model_final, level = 0.95))
+```{r final-coefficients}
+coefficient_table <- cbind(summary(model_final)$coefficients, confint(model_final, level = 0.95))
+water_coefficients <- coefficient_table[1:6, ]
+knitr::kable(water_coefficients, digits = 6,
+             caption = "Water Quality Predictor Coefficients")
+```
 
-#knitr::kable(
-  #coefficient_table,
-  #digits = 5,
-  #caption = "Regression Coefficient Estimates and Confidence Intervals")
+
+# Appendix: R code
+
+```{r appendix-code, ref.label=c("setup", "data-preparation", "descriptive-statistics", "response-distribution", "correlations", "scatterplot-matrix", "initial-model", "initial-diagnostics", "reduced-model", "box-cox", "transformed-model", "transformed-diagnostics", "refined-models", "final-diagnostics", "residual-order", "final-model", "prediction-plot", "final-coefficients"), echo=TRUE, eval=FALSE}
 ```
