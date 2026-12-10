@@ -57,26 +57,26 @@ qqline(e)
 
 
 
+
 ```{r}
 library(car)
-bc <- boxCox(model_full,lambda = seq(-8, 8, length = 1000))
+bc <- boxCox(model_full,lambda = seq(-10, 2, length = 200))
 lambda_hat <- bc$x[which.max(bc$y)]
 lambda_hat
 ```
 
-Highest point on the graph is -4.606061.which would lead to a 1/y^2 trasnfromation
+Highest point on the graph is -4.572864. Which would lead to a inverse transformation.
 
 # applying transformation
 ```{r}
 
-train$y_transformed <- (train$ph_response^(-2) - 1) / (-2)
+train$y_transformed <- 1/train$ph_response^4.572864
 new_full_m<-lm(train$y_transformed ~ oxygen_max + ph_max + conductance_max + temp_mean, data = train)
 ```
 
 
 #new reiduals
 ```{r}
-y1<-train$y_transformed 
 #residuals vs. fit
 yhat1 = fitted(new_full_m)
 #y to represent the compare residuals to volume
@@ -95,30 +95,6 @@ qqline(e1)
 
 ```
 
-
-#checking which terms should be qudratic to fix Q-Q plot
-```{r}
-quadratic_model1 <- lm(train$y_transformed ~ oxygen_max + ph_max + conductance_max + temp_mean + I(oxygen_max^2), data = train, data = test)
-plot(quadratic_model1)
-```
-
-
-
-````{r}
-quadratic_model <- lm(train$y_transformed ~ oxygen_max + ph_max + conductance_max + temp_mean + I(oxygen_max^2), data = train, data = test)
-````
-
-
-
-```{r}
-quadratic_model <- lm(train$y_transformed ~ oxygen_max + ph_max + conductance_max + temp_mean + I(oxygen_max^2), data = train, data = test)
-```
-
-
-
-````{r}
-quadratic_model <- lm(y ~ z + x + I(x^2), data = trees)
-````
 
 
 
