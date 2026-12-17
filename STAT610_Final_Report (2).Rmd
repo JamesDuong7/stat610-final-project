@@ -1,0 +1,362 @@
+---
+output:
+  pdf_document:
+    latex_engine: xelatex
+    number_sections: true
+    keep_tex: false
+fontsize: 12pt
+mainfont: Times New Roman
+geometry: margin=1in
+papersize: letter
+colorlinks: false
+header-includes:
+  - \usepackage{setspace}
+  - \usepackage{booktabs}
+  - \usepackage{float}
+  - \usepackage{titlesec}
+  - \titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.6em}{}
+  - \titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.6em}{}
+  - \titleformat{\subsubsection}{\normalfont\normalsize\bfseries}{\thesubsubsection}{0.6em}{}
+  - \titlespacing*{\section}{0pt}{8pt}{5pt}
+  - \titlespacing*{\subsection}{0pt}{7pt}{4pt}
+  - \titlespacing*{\subsubsection}{0pt}{6pt}{4pt}
+  - \setstretch{0.95}
+  - \setlength{\parindent}{0pt}
+  - \setlength{\parskip}{4pt}
+  - \setlength{\textfloatsep}{8pt}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
+                     fig.align = "center", fig.pos = "H")
+# car provides the Box-Cox profile plot.
+library(car)
+```
+
+\begin{titlepage}
+\centering
+\vspace*{1in}
+San Diego State University\\
+Department of Mathematics and Statistics
+
+\vfill
+{\LARGE\bfseries Predicting Water Quality Using Multiple Linear Regression\par}
+\vspace{0.3in}
+{\large An Analysis of Next-Day Median pH in Georgia Water Systems\par}
+\vfill
+Angelina Jordan\\
+Erik Brenes\\
+James Duong\\[12pt]
+STAT 610 -- Linear Regression Models\\
+Dr. Xiyue Liao\\[12pt]
+December 18, 2026
+\vfill
+\end{titlepage}
+\setcounter{page}{1}
+
+# Introduction
+
+Water quality monitoring is important for assessing environmental conditions and identifying changes in aquatic ecosystems. Our project investigates the relationship between historical water quality measurements and next-day median pH at 37 monitoring stations in Georgia using data from Zhao et al. (2019). The dataset contains 26,085 station-day observations spanning 705 days: 15,651 training observations (days 1--423) and 10,434 testing observations (days 424--705). The 11 candidate predictors summarize pH, water temperature, dissolved oxygen, and specific conductance. The measurements and response are supplied on a scaled basis, so the results are interpreted on this scale rather than in original physical units. Station identifiers and three spatially connected water-system groups provide location information. Our objectives were to evaluate next-day pH predictions and identify associated water quality measurements. The final regression model, incorporating a response transformation, station indicators, and a quadratic oxygen term, achieved a test-set $R^2$ of 0.8261. The fitted associations varied by measurement, and remaining departures from regression assumptions limit the strength of statistical inference.
+
+# Questions of Interest
+
+1. How accurately can next-day median pH at a water monitoring station be predicted using historical physical and chemical water measurements?
+2. Which physical and chemical water properties are associated with next-day median pH after controlling for the other predictors in the regression model?
+
+# Regression Method
+
+For Question 1, exploratory analysis of the training data led to the selection of four water quality predictors. An initial multiple linear regression model and a reduced model were compared using the general linear F-test, adjusted $R^2$, AIC, and BIC. Residual plots were examined to assess the linearity, independence, normality, and equal variance (LINE) assumptions and potentially influential observations. The model was refined using a Box-Cox power transformation, station indicators, and a quadratic predictor term. The selected model was fitted on the training data, and predictions for the subsequent test days were evaluated using RMSE, MAE, and test-set $R^2$ after back-transformation.
+
+For Question 2, coefficient estimates, individual t-tests, and 95% confidence intervals were used to examine conditional associations. Because each station belongs to one water system, we used station indicators rather than including both categorical variables in the model. These indicators capture station-specific intercept differences but do not directly model other potential dependence. Inference is therefore interpreted cautiously.
+
+```{r import-data, include=FALSE}
+# download csv"s from github
+train <- read.csv("water_train.csv", colClasses = c(station_id = "character"))
+test <- read.csv("water_test.csv", colClasses = c(station_id = "character"))
+
+# factor conversion
+train$station_id <- factor(train$station_id)
+train$water_system <- factor(train$water_system)
+test$station_id <- factor(test$station_id, levels = levels(train$station_id))
+test$water_system <- factor(test$water_system, levels = levels(train$water_system))
+
+# data check
+dim(train)
+dim(test)
+range(train$day)
+range(test$day)
+sum(is.na(train))
+sum(is.na(test))
+sum(duplicated(train[, c("station_id", "day")]))
+sum(duplicated(test[, c("station_id", "day")]))
+table(train$station_id, train$water_system)
+
+# keep only the numeric predictors
+train_numeric <- subset(train, select = -c(station_id, water_system, day))
+```
+
+\clearpage
+
+# Regression Analysis, Results and Interpretation
+
+## Exploratory Data Analysis
+
+The 15,651 training observations contained no missing values or duplicate station-days. Scaled next-day median pH had a mean of 0.6644 and standard deviation of 0.0293, with a right-skewed distribution and several unusually large values.
+
+```{r eda-checks, include=FALSE}
+# summary stats
+summary(train_numeric)
+sd(train$ph_response)
+
+cor_matrix <- cor(train_numeric, use = "pairwise.complete.obs")
+
+response_cor <- cor_matrix["ph_response", ]
+
+response_cor <- response_cor[names(response_cor) != "ph_response"]
+
+response_cor[order(abs(response_cor), decreasing = TRUE)]
+
+cor_matrix[c("temp_min", "temp_mean", "temp_max"), c("temp_min", "temp_mean", "temp_max")]
+cor_matrix["oxygen_max", "ph_max"]
+
+candidate_vars <- c("ph_response", "oxygen_max", "ph_max", "conductance_max", "temp_mean")
+pairs(train_numeric[, candidate_vars], upper.panel = panel.smooth, lower.panel = NULL, cex = 0.25, pch = 16)
+```
+
+```{r response-distribution, fig.width=6, fig.height=2.05, out.width="90%"}
+# graphs
+old_par <- par(mar = c(3.7, 3.7, 2, 1), mgp = c(2.2, 0.7, 0))
+hist(train$ph_response, breaks = 30, col = "gray85", xlab = "Scaled next-day median pH", main = "Response distribution")
+par(old_par)
+```
+
+Maximum dissolved oxygen and maximum historical pH had the strongest marginal correlations with the response ($r=0.877$ and $0.722$). Maximum specific conductance ($r=0.299$) and mean temperature ($r=0.018$) were included to represent additional water properties. The temperature summaries had pairwise correlations above 0.98, so we avoided including redundant summaries. Maximum oxygen and historical maximum pH were also strongly correlated ($r=0.888$), warranting caution in interpreting individual coefficients.
+
+## Question 1: Predictive Accuracy
+
+### Initial Regression Model
+
+Let $Y_i$ denote scaled next-day median pH, and $X_{i1}, X_{i2}, X_{i3}, X_{i4}$ denote scaled maximum dissolved oxygen, maximum historical pH, maximum specific conductance, and mean water temperature, respectively. The fitted initial model was
+
+$$
+\hat{Y}_i=-0.03681+1.02976X_{i1}-0.20951X_{i2}
++0.00600X_{i3}+0.00536X_{i4}.
+$$
+
+The model had $R^2=0.7881$, adjusted $R^2=0.7881$, and residual standard error 0.0135, explaining about 78.8% of the training response variation.
+
+```{r initial-model, include=FALSE}
+# model fitting
+model_full <- lm(ph_response ~ oxygen_max + ph_max + conductance_max + temp_mean, data = train)
+summary(model_full)
+```
+
+### Variable Selection and Model Comparison
+
+The reduced model retained maximum oxygen and maximum historical pH. To determine whether conductance and temperature jointly improved fit, we tested $H_0:\beta_3=\beta_4=0$ against $H_a:$ at least one is nonzero. The partial F-test gave $F(2,15646)=107.67$, $p<2.2\times10^{-16}$. At $\alpha=0.05$, we rejected $H_0$ under conventional regression assumptions.
+
+\begingroup\centering
+
+```{r original-comparison}
+# comparisons
+model_reduced <- lm(ph_response ~ oxygen_max + ph_max, data = train)
+
+original_test <- anova(model_reduced, model_full)
+
+#original examination
+model_comparison <- data.frame(Model = c("Reduced", "Full"), "Adjusted R-squared" = c(summary(model_reduced)$adj.r.squared, summary(model_full)$adj.r.squared), AIC = c(AIC(model_reduced), AIC(model_full)), BIC = c(BIC(model_reduced), BIC(model_full)), check.names = FALSE)
+knitr::kable(model_comparison, digits = c(0, 4, 2, 2),
+             format = "latex", booktabs = TRUE)
+```
+
+\par\endgroup
+
+A higher adjusted $R^2$ and lower AIC and BIC favored retaining the full model.
+
+### Initial Diagnostics and Response Transformation
+
+```{r initial-diagnostics, fig.width=7, fig.height=3.4, out.width="95%"}
+# LINE checks
+old_par <- par(mfrow = c(2, 2), mar = c(3.6, 3.6, 2, 1), mgp = c(2.2, 0.7, 0))
+plot(model_full, which = c(1, 2, 3, 5), pch = ".", id.n = 0)
+par(old_par)
+```
+
+The residuals versus fitted values plot showed systematic curvature and changing spread, suggesting departures from linearity and equal variance. The normal Q-Q plot showed a noticeable upper-tail deviation, and the scale-location plot confirmed nonconstant spread. The leverage plot also identified unusual observations. Residuals over consecutive days at an example station displayed runs, suggesting possible serial dependence (see the time-order plots below). Thus, the initial model did not adequately satisfy the LINE assumptions.
+
+The response was strictly positive (minimum 0.5741), allowing a Box-Cox transformation. A profile likelihood search over $\lambda\in[-5,-4]$, following an initial broader search, yielded $\hat\lambda=-4.576$. We selected the nearby value $\lambda=-4.5$, supported by the profile.
+
+```{r box-cox, fig.width=7, fig.height=2.35, out.width="87%"}
+min_response <- min(train$ph_response)
+old_par <- par(mar = c(3.8, 3.8, 2, 1), mgp = c(2.2, 0.7, 0))
+bc <- boxCox(model_full, lambda = seq(-5, -4, length = 1000))
+lambda_hat <- bc$x[which.max(bc$y)]
+invisible(lambda_hat)
+par(old_par)
+```
+
+We used the power-transformed response $Y_i^{-4.5}$ and refitted the four-predictor model. The transformation reduced the extreme positive residual tail, although nonnormality, nonconstant spread, and residual structure remained. Additional refinement was therefore considered.
+
+```{r transformed-model, include=FALSE}
+lambda_used <- -4.5
+train$ph_transformed <- train$ph_response^lambda_used
+model_transformed <- lm(ph_transformed ~ oxygen_max + ph_max + conductance_max + temp_mean, data = train)
+old_par <- par(mfrow = c(2, 2))
+plot(model_transformed, which = c(1, 2, 3, 5), pch = ".", id.n = 0)
+par(old_par)
+```
+
+\clearpage
+
+### Model Refinement
+
+To account for differences among monitoring stations, the transformed model was extended to include 36 station indicators (one reference station). We then added a quadratic maximum oxygen term while retaining its linear term, allowing the oxygen association to be nonlinear.
+
+For the station comparison, $H_0:\gamma_1=\cdots=\gamma_{36}=0$ versus $H_a:$ at least one station coefficient is nonzero. The nested F-test gave $F(36,15610)=98.71$, $p<2.2\times10^{-16}$. To evaluate the quadratic term, we tested $H_0:\beta_2=0$ against $H_a:\beta_2\ne0$ in the combined model, obtaining $F(1,15609)=574.75$, $p<2.2\times10^{-16}$. Both null hypotheses were rejected at $\alpha=0.05$ under standard assumptions.
+
+\begingroup\centering
+
+```{r refined-models}
+# more model fitting
+model_station <- lm(ph_transformed ~ oxygen_max + ph_max + conductance_max + temp_mean + station_id, data = train)
+model_combined <- lm(ph_transformed ~ oxygen_max + I(oxygen_max^2) + ph_max + conductance_max + temp_mean + station_id, data = train)
+station_test <- anova(model_transformed, model_station)
+quadratic_test <- anova(model_station, model_combined)
+# ftests
+refined_comparison <- data.frame(Model = c("Transformed", "Station", "Combined"), "Adjusted R-squared" = c(summary(model_transformed)$adj.r.squared, summary(model_station)$adj.r.squared, summary(model_combined)$adj.r.squared), AIC = c(AIC(model_transformed), AIC(model_station), AIC(model_combined)), BIC = c(BIC(model_transformed), BIC(model_station), BIC(model_combined)), check.names = FALSE)
+knitr::kable(refined_comparison, digits = c(0, 4, 2, 2),
+             format = "latex", booktabs = TRUE)
+```
+
+\par\endgroup
+
+The combined model had the highest adjusted $R^2$ (0.8770) and the lowest AIC and BIC among models fitted to the transformed response. Information criteria and $R^2$ on different response scales were not directly compared.
+
+### Final Model
+
+The selected fitted equation was
+
+$$
+\begin{aligned}
+\widehat{Y_i^{-4.5}}={}&81.1455-145.9302X_{i1}+64.4703X_{i1}^2\\
+&+3.8772X_{i2}+0.3456X_{i3}-0.2425X_{i4}
++\sum_{j=1}^{36}\hat\gamma_jD_{ij},
+\end{aligned}
+$$
+
+where $D_{ij}$ equals 1 when observation $i$ belongs to station $j$ and 0 otherwise, excluding the reference station.
+
+```{r final-diagnostics, fig.width=7, fig.height=3.0, out.width="95%"}
+# final model diagnostic check
+model_final <- model_combined
+old_par <- par(mfrow = c(2, 2), mar = c(3.4, 3.6, 1.8, 1), mgp = c(2.1, 0.7, 0))
+plot(model_final, which = c(1, 2, 3, 5), pch = ".", id.n = 0)
+par(old_par)
+```
+
+Although the model fit improved, the Q-Q and scale-location plots still showed tail departures and unequal residual spread; the assumptions were not fully satisfied.
+
+\clearpage
+
+### Predictive Accuracy
+
+```{r residual-order, fig.width=7, fig.height=2.55, out.width="95%"}
+# residual
+train$res <- residuals(model_full)
+train$res_final <- residuals(model_final)
+
+station1 <- subset(train, station_id == levels(station_id)[1])
+
+station1 <- station1[order(station1$day), ]
+
+old_par <- par(mfrow = c(2, 1), mar = c(3.1, 3.8, 1.8, 1), mgp = c(1.9, 0.6, 0))
+plot(station1$day, station1$res, xlab = "Day", ylab = "Residual", main = "Original model: first station", pch = 16, cex = 0.5)
+abline(h = 0, lty = 2)
+plot(station1$day, station1$res_final, xlab = "Day", ylab = "Residual", main = "Final model: first station", pch = 16, cex = 0.5)
+abline(h = 0, lty = 2)
+par(old_par)
+```
+
+The residual-order plots show that runs persist at the example station after refinement. Station indicators account for baseline differences but do not ensure independent daily observations. The residual scales differ between these two models, so their magnitudes are not directly comparable.
+
+We evaluated the final model on the 10,434 test observations from later days at the same 37 stations. Predicted transformed values were positive and finite and were back-transformed using $\hat Y=\widehat{Y^{-4.5}}^{\,-1/4.5}$ before calculating prediction errors.
+
+\begingroup\centering
+
+```{r final-prediction}
+# predictons for quesiton 2
+predictions_transformed <- predict(model_final, newdata = test)
+prediction_summary <- summary(predictions_transformed)
+
+invalid_predictions <- sum(!is.finite(predictions_transformed) | predictions_transformed <= 0)
+predictions <- predictions_transformed^(1 / lambda_used)
+
+
+errors <- test$ph_response - predictions
+RMSE <- sqrt(mean(errors^2))
+MAE <- mean(abs(errors))
+R_squared_test <- 1 - sum(errors^2) / sum((test$ph_response - mean(test$ph_response))^2)
+
+knitr::kable(data.frame(RMSE = RMSE, MAE = MAE,
+                        "Test R-squared" = R_squared_test,
+                        check.names = FALSE),
+             digits = 6, format = "latex", booktabs = TRUE)
+```
+
+\par\endgroup
+
+```{r prediction-plot, fig.width=6, fig.height=2.7, out.width="90%"}
+old_par <- par(mar = c(3.9, 3.9, 2, 1), mgp = c(2.2, 0.7, 0))
+plot(test$ph_response, predictions,xlab = "Observed scaled pH", ylab = "Predicted scaled pH", main = "Observed vs. predicted values", pch = ".")
+abline(a = 0, b = 1, col = "red", lwd = 2)
+par(old_par)
+```
+
+The mean absolute prediction error was 0.00710 on the scaled response, with RMSE of 0.01228. Test-set $R^2=0.8261$ indicates the model explained approximately 82.6% of variation relative to the test-set mean. Predictions generally tracked observed values but tended to underestimate the highest observations. The larger RMSE than MAE reflects the contribution of larger prediction errors. These results indicate strong predictive performance for later days at the observed stations.
+
+\clearpage
+
+## Question 2: Predictor Associations
+
+For each of the five continuous-predictor terms, we tested $H_0:\beta_j=0$ against $H_a:\beta_j\ne0$ using t-tests with 15,609 residual degrees of freedom. Estimates and 95% confidence intervals below are on the $Y^{-4.5}$ scale.
+
+\begingroup\centering
+
+```{r final-coefficients}
+coef_table <- summary(model_final)$coefficients[2:6, ]
+ci <- confint(model_final, level = 0.95)[2:6, ]
+water_coefficients <- data.frame(Term = c("Max oxygen", "Max oxygen squared", "Max historical pH", "Max conductance", "Mean temperature"), Estimate = round(coef_table[, 1], 3), t = round(coef_table[, 3], 2), "p-value" = format.pval(coef_table[, 4], digits = 3, eps = 2.2e-16), "95% CI" = paste0("[", sprintf("%.3f", ci[, 1]), ", ", sprintf("%.3f", ci[, 2]), "]"), check.names = FALSE)
+knitr::kable(water_coefficients, row.names = FALSE,
+             format = "latex", booktabs = TRUE)
+```
+
+\par\endgroup
+
+All five terms had p-values below 0.05 and confidence intervals excluding zero; we rejected the individual null hypotheses under conventional regression assumptions. Since the inverse power is decreasing, coefficient signs reverse in the back-transformed predicted pH. Holding other measurements and station constant:
+
+- **Maximum dissolved oxygen:** the linear and quadratic terms jointly describe a curved association. Over the training range (0.720--1.000), the transformed fit decreases as oxygen increases, so predicted pH increases nonlinearly.
+- **Maximum historical pH:** higher historical pH was associated with lower predicted pH, despite its positive marginal correlation. Its strong correlation with oxygen may help explain the reversal.
+- **Maximum specific conductance:** higher conductance was associated with lower predicted pH.
+- **Mean water temperature:** higher temperature was associated with higher predicted pH.
+
+The coefficient sizes refer to the transformed response, not raw pH units. Remaining LINE violations, especially possible serial dependence, mean conventional tests and intervals may overstate our models precision.
+
+# Conclusion
+
+Historical water measurements were useful for forecasting next-day pH. After accounting for station differences and a nonlinear oxygen relationship, predictions differed from observed values by 0.0071 on average in absolute value on the scaled pH response. Higher oxygen and temperature were associated with higher predicted pH, while higher historical maximum pH and conductance were associated with lower predicted pH.
+
+These findings are limited to the observed stations and time period and do not establish causal effects. Future work could address dependence across days and connected stations and evaluate predictions at new locations.
+
+\clearpage
+
+# Appendix
+
+\smallskip
+\textbf{Reference:} Zhao, L., Gkountouna, O., and Pfoser, D. (2019). Spatial auto-regressive dependency interpretable learning based on spatial topological constraints. \textit{ACM Transactions on Spatial Algorithms and Systems}, 5(3), Article 19. doi:10.1145/3339823.
+
+**GitHub repository:** <https://github.com/JamesDuong7/stat610-final-project>
+
+## R Code
+
+```{r appendix-code, ref.label=c("setup", "import-data", "eda-checks", "response-distribution", "initial-model", "original-comparison", "initial-diagnostics", "box-cox", "transformed-model", "refined-models", "final-diagnostics", "residual-order", "final-prediction", "prediction-plot", "final-coefficients"), echo=TRUE, eval=FALSE}
+```
