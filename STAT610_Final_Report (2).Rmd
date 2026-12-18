@@ -13,6 +13,8 @@ header-includes:
   - \usepackage{setspace}
   - \usepackage{booktabs}
   - \usepackage{float}
+  - \usepackage{fvextra}
+  - \usepackage{needspace}
   - \usepackage{titlesec}
   - \titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.6em}{}
   - \titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.6em}{}
@@ -70,7 +72,7 @@ For Question 1, exploratory analysis of the training data led to the selection o
 For Question 2, coefficient estimates, individual t-tests, and 95% confidence intervals were used to examine conditional associations. Because each station belongs to one water system, we used station indicators rather than including both categorical variables in the model. These indicators capture station-specific intercept differences but do not directly model other potential dependence. Inference is therefore interpreted cautiously.
 
 ```{r import-data, include=FALSE}
-# download csv"s from github
+# Read the prepared CSV files from the repository.
 train <- read.csv("water_train.csv", colClasses = c(station_id = "character"))
 test <- read.csv("water_test.csv", colClasses = c(station_id = "character"))
 
@@ -147,7 +149,7 @@ The model had $R^2=0.7881$, adjusted $R^2=0.7881$, and residual standard error 0
 
 ```{r initial-model, include=FALSE}
 # model fitting
-model_full <- lm(ph_response ~ oxygen_max + ph_max + conductance_max + temp_mean, data = train)
+model_full <- lm(ph_response ~ oxygen_max + ph_max + conductance_max + temp_mean, data = train, y = TRUE)
 summary(model_full)
 ```
 
@@ -184,7 +186,7 @@ par(old_par)
 
 The residuals versus fitted values plot showed systematic curvature and changing spread, suggesting departures from linearity and equal variance. The normal Q-Q plot showed a noticeable upper-tail deviation, and the scale-location plot confirmed nonconstant spread. The leverage plot also identified unusual observations. Residuals over consecutive days at an example station displayed runs, suggesting possible serial dependence (see the time-order plots below). Thus, the initial model did not adequately satisfy the LINE assumptions.
 
-The response was strictly positive (minimum 0.5741), allowing a Box-Cox transformation. A profile likelihood search over $\lambda\in[-5,-4]$, following an initial broader search, yielded $\hat\lambda=-4.576$. We selected the nearby value $\lambda=-4.5$, supported by the profile.
+The response was strictly positive (minimum 0.5741), allowing a Box-Cox transformation. A profile likelihood search over $\lambda\in[-5,-4]$ yielded $\hat\lambda=-4.576$. We selected the nearby value $\lambda=-4.5$, supported by the profile.
 
 ```{r box-cox, fig.width=7, fig.height=2.35, out.width="87%"}
 min_response <- min(train$ph_response)
@@ -356,7 +358,25 @@ These findings are limited to the observed stations and time period and do not e
 
 **GitHub repository:** <https://github.com/JamesDuong7/stat610-final-project>
 
+Download or clone the repository and keep `water_train.csv` and `water_test.csv` beside this `.Rmd` file before knitting. The repository also includes `csvmaker.m`, which regenerates both CSVs from `water_dataset.mat` in MATLAB.
+
+\fvset{breaklines=true}
+\DefineVerbatimEnvironment{verbatim}{Verbatim}{breaklines=true}
+
 ## R Code
 
-```{r appendix-code, ref.label=c("setup", "import-data", "eda-checks", "response-distribution", "initial-model", "original-comparison", "initial-diagnostics", "box-cox", "transformed-model", "refined-models", "final-diagnostics", "residual-order", "final-prediction", "prediction-plot", "final-coefficients"), echo=TRUE, eval=FALSE}
+```{r appendix-code, ref.label=c("setup", "import-data", "eda-checks", "response-distribution", "initial-model", "original-comparison", "initial-diagnostics", "box-cox", "transformed-model", "refined-models", "final-diagnostics", "residual-order", "final-prediction", "prediction-plot"), echo=TRUE, eval=FALSE}
+```
+
+\Needspace{16\baselineskip}
+
+```{r appendix-coefficient-code, ref.label="final-coefficients", echo=TRUE, eval=FALSE}
+```
+
+## Nested Model ANOVA Results
+
+```{r appendix-anova, echo=TRUE}
+print(original_test)
+print(station_test)
+print(quadratic_test)
 ```
